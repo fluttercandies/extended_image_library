@@ -291,6 +291,37 @@ class ExtendedResizeImage extends ImageProvider<_SizeAwareCacheKey>
               }
 
               return TargetImageSize(width: targetWidth, height: targetHeight);
+            // ResizeImagePolicy.cover, added on Flutter master by
+            // flutter/flutter#194665 and not present in Flutter 3.50. It is
+            // matched by `default` instead of by name so that this package
+            // still compiles with Flutter versions that don't have it.
+            // ignore: unreachable_switch_default
+            default:
+              assert(
+                width != null && height != null,
+                'ResizeImagePolicy.cover needs both width and height.',
+              );
+              final int boxWidth = width!;
+              final int boxHeight = height!;
+              // Integer math, as in ResizeImage, to avoid rounding a side up.
+              final bool widthCovers =
+                  boxWidth * intrinsicHeight >= boxHeight * intrinsicWidth;
+              final int targetWidth =
+                  widthCovers
+                      ? boxWidth
+                      : (boxHeight * intrinsicWidth + intrinsicHeight - 1) ~/
+                          intrinsicHeight;
+              final int targetHeight =
+                  widthCovers
+                      ? (boxWidth * intrinsicHeight + intrinsicWidth - 1) ~/
+                          intrinsicWidth
+                      : boxHeight;
+              if (!allowUpscaling &&
+                  (targetWidth >= intrinsicWidth ||
+                      targetHeight >= intrinsicHeight)) {
+                return const TargetImageSize();
+              }
+              return TargetImageSize(width: targetWidth, height: targetHeight);
           }
         },
       );
