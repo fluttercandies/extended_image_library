@@ -1,3 +1,7 @@
+## Unreleased
+
+- Replace `package:flutter/material.dart` with `package:flutter/widgets.dart` in `ExtendedResizeImage` (only widgets APIs were used).
+
 ## 5.0.1
 
 * Make the package WASM compatible
