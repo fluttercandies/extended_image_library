@@ -1,3 +1,7 @@
+## Next
+
+* Throw `ExtendedNetworkImageLoadError` when a network image fails to load after cache and network attempts. It extends `StateError` and keeps the original message `Failed to load $url.`.
+
 ## 5.0.1
 
 * Make the package WASM compatible

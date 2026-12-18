@@ -9,6 +9,7 @@ import 'package:http_client_helper/http_client_helper.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'extended_network_image_load_error.dart';
 import 'extended_network_image_provider.dart' as image_provider;
 
 class ExtendedNetworkImageProvider
@@ -170,7 +171,9 @@ class ExtendedNetworkImageProvider
     //Failed to load
     if (result == null) {
       //result = await ui.instantiateImageCodec(kTransparentImage);
-      return Future<ui.Codec>.error(StateError('Failed to load $url.'));
+      return Future<ui.Codec>.error(
+        ExtendedNetworkImageLoadError(url, 'Failed to load $url.'),
+      );
     }
 
     return result;
