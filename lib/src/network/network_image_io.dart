@@ -252,6 +252,8 @@ class ExtendedNetworkImageProvider
                 : null,
       );
       if (bytes.lengthInBytes == 0) {
+        // Propagate this error instead of letting the catch below swallow it.
+        // ignore: unawaited_return_in_try_block
         return Future<Uint8List>.error(
           StateError('NetworkImage is an empty file: $resolved'),
         );
