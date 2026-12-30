@@ -15,6 +15,7 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
     double scale = 1.0,
     this.cacheRawData = false,
     this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(assetName, bundle: bundle, package: package, scale: scale);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -27,22 +28,32 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
   /// The name of [ImageCache], you can define custom [ImageCache] to store this provider.
   @override
   final String? imageCacheName;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
   @override
   Future<ExtendedAssetBundleImageKey> obtainKey(
-      ImageConfiguration configuration) {
+    ImageConfiguration configuration,
+  ) {
     return SynchronousFuture<ExtendedAssetBundleImageKey>(
-        ExtendedAssetBundleImageKey(
-      bundle: bundle ?? configuration.bundle ?? rootBundle,
-      name: keyName,
-      scale: scale,
-      cacheRawData: cacheRawData,
-      imageCacheName: imageCacheName,
-    ));
+      ExtendedAssetBundleImageKey(
+        bundle: bundle ?? configuration.bundle ?? rootBundle,
+        name: keyName,
+        scale: scale,
+        cacheRawData: cacheRawData,
+        imageCacheName: imageCacheName,
+        fixGifFrameDelay: fixGifFrameDelay,
+      ),
+    );
   }
 
   @override
   ImageStreamCompleter loadImage(
-      AssetBundleImageKey key, ImageDecoderCallback decode) {
+    AssetBundleImageKey key,
+    ImageDecoderCallback decode,
+  ) {
     return MultiFrameImageStreamCompleter(
       codec: _loadAsync(key, decode),
       scale: key.scale,
@@ -59,7 +70,9 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
   /// This function is used by [load].
   @protected
   Future<ui.Codec> _loadAsync(
-      AssetBundleImageKey key, ImageDecoderCallback decode) async {
+    AssetBundleImageKey key,
+    ImageDecoderCallback decode,
+  ) async {
     ByteData data;
     // Hot reload/restart could change whether an asset bundle or key in a
     // bundle are available, or if it is a network backed bundle.
@@ -82,6 +95,7 @@ class ExtendedAssetImageProvider extends AssetImage
     String? package,
     this.cacheRawData = false,
     this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(assetName, bundle: bundle, package: package);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -95,9 +109,15 @@ class ExtendedAssetImageProvider extends AssetImage
   @override
   final String? imageCacheName;
 
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
+
   @override
   Future<ExtendedAssetBundleImageKey> obtainKey(
-      ImageConfiguration configuration) {
+    ImageConfiguration configuration,
+  ) {
     return obtainNewKey<ExtendedAssetBundleImageKey>(
       (AssetBundleImageKey value) => ExtendedAssetBundleImageKey(
         bundle: value.bundle,
@@ -105,6 +125,7 @@ class ExtendedAssetImageProvider extends AssetImage
         name: value.name,
         cacheRawData: cacheRawData,
         imageCacheName: imageCacheName,
+        fixGifFrameDelay: fixGifFrameDelay,
       ),
       () => super.obtainKey(configuration),
     );
@@ -112,7 +133,9 @@ class ExtendedAssetImageProvider extends AssetImage
 
   @override
   ImageStreamCompleter loadImage(
-      AssetBundleImageKey key, ImageDecoderCallback decode) {
+    AssetBundleImageKey key,
+    ImageDecoderCallback decode,
+  ) {
     return MultiFrameImageStreamCompleter(
       codec: _loadAsync(key, decode),
       scale: key.scale,
@@ -129,7 +152,9 @@ class ExtendedAssetImageProvider extends AssetImage
   /// This function is used by [load].
   @protected
   Future<ui.Codec> _loadAsync(
-      AssetBundleImageKey key, ImageDecoderCallback decode) async {
+    AssetBundleImageKey key,
+    ImageDecoderCallback decode,
+  ) async {
     ByteData data;
     // Hot reload/restart could change whether an asset bundle or key in a
     // bundle are available, or if it is a network backed bundle.
@@ -152,6 +177,7 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
     required double scale,
     required this.cacheRawData,
     required this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(bundle: bundle, name: name, scale: scale);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -164,6 +190,9 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
 
   final String? imageCacheName;
 
+  /// Whether GIF frame delays are fixed when decoding this asset.
+  final bool fixGifFrameDelay;
+
   @override
   bool operator ==(Object other) {
     if (other.runtimeType != runtimeType) {
@@ -174,15 +203,17 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
         name == other.name &&
         scale == other.scale &&
         cacheRawData == other.cacheRawData &&
-        imageCacheName == other.imageCacheName;
+        imageCacheName == other.imageCacheName &&
+        fixGifFrameDelay == other.fixGifFrameDelay;
   }
 
   @override
   int get hashCode => Object.hash(
-        bundle,
-        name,
-        scale,
-        cacheRawData,
-        imageCacheName,
-      );
+    bundle,
+    name,
+    scale,
+    cacheRawData,
+    imageCacheName,
+    fixGifFrameDelay,
+  );
 }

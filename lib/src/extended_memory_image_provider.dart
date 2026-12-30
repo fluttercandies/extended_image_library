@@ -10,6 +10,7 @@ class ExtendedMemoryImageProvider extends MemoryImage
     double scale = 1.0,
     this.cacheRawData = false,
     this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(bytes, scale: scale);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -22,6 +23,11 @@ class ExtendedMemoryImageProvider extends MemoryImage
   /// The name of [ImageCache], you can define custom [ImageCache] to store this provider.
   @override
   final String? imageCacheName;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
 
   @override
   Uint8List get rawImageData => bytes;
@@ -48,14 +54,16 @@ class ExtendedMemoryImageProvider extends MemoryImage
         other.bytes == bytes &&
         other.scale == scale &&
         cacheRawData == other.cacheRawData &&
-        imageCacheName == other.imageCacheName;
+        imageCacheName == other.imageCacheName &&
+        fixGifFrameDelay == other.fixGifFrameDelay;
   }
 
   @override
   int get hashCode => Object.hash(
-        bytes.hashCode,
-        scale,
-        cacheRawData,
-        imageCacheName,
-      );
+    bytes.hashCode,
+    scale,
+    cacheRawData,
+    imageCacheName,
+    fixGifFrameDelay,
+  );
 }

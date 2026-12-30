@@ -22,15 +22,16 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
   ///
   bool get cacheRawData;
 
-  /// Whether to raise unrealistically fast GIF frame delays (below
-  /// [minGifFrameDelayHundredths], i.e. 100ms) to that minimum before
-  /// decoding, matching how browsers clamp such delays.
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding, following Chromium's
+  /// frame-duration policy. Authored delays of 20ms or more are kept.
   ///
-  /// Only validated GIF input is touched, and only the delay field of
-  /// Graphic Control Extension blocks; every other format is passed
-  /// through unchanged. Override to `false` to opt out and keep the
-  /// frame delays exactly as authored.
-  bool get fixGifFrameDelay => true;
+  /// This is opt-in: it defaults to `false` so existing playback is
+  /// unchanged. The providers in this package expose it as a
+  /// constructor parameter of the same name. Only validated GIF input
+  /// is touched, and only the delay field of Graphic Control Extension
+  /// blocks; every other format is passed through unchanged.
+  bool get fixGifFrameDelay => false;
 
   /// The name of [ImageCache], you can define custom [ImageCache] to store this image.
   String? get imageCacheName;
@@ -46,8 +47,10 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 
   /// The raw data of image
   Uint8List get rawImageData {
-    assert(cacheRawData,
-        'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.');
+    assert(
+      cacheRawData,
+      'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.',
+    );
 
     ImageProvider<Object> provider = this;
     if (this is ExtendedResizeImage) {
@@ -71,13 +74,16 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
   ) async {
     final Uint8List rawData = data;
     if (fixGifFrameDelay && hasGifSignature(data)) {
-      data = await compute(fixGifFrameDelays, data);
+      // Linear block walk; cheap enough to run synchronously instead of
+      // copying the whole buffer into another isolate.
+      data = fixGifFrameDelays(data);
     }
     if (cacheRawData) {
       rawImageDataMap[this] = rawData;
     }
-    final ui.ImmutableBuffer buffer =
-        await ui.ImmutableBuffer.fromUint8List(data);
+    final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
+      data,
+    );
     return await decode(buffer);
   }
 
@@ -175,21 +181,27 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
         } else {
           InformationCollector? collector;
           assert(() {
-            collector = () => <DiagnosticsNode>[
+            collector =
+                () => <DiagnosticsNode>[
                   DiagnosticsProperty<ImageProvider>('Image provider', this),
                   DiagnosticsProperty<ImageConfiguration>(
-                      'Image configuration', configuration),
+                    'Image configuration',
+                    configuration,
+                  ),
                   DiagnosticsProperty<T>('Image key', key, defaultValue: null),
                 ];
             return true;
           }());
-          FlutterError.reportError(FlutterErrorDetails(
-            context: ErrorDescription(
-                'while checking the cache location of an image'),
-            informationCollector: collector,
-            exception: exception,
-            stack: stack,
-          ));
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              context: ErrorDescription(
+                'while checking the cache location of an image',
+              ),
+              informationCollector: collector,
+              exception: exception,
+              stack: stack,
+            ),
+          );
           completer.complete(null);
         }
       },
@@ -224,14 +236,16 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
       handleError(error, stackTrace);
       return;
     }
-    key.then<void>((T key) {
-      obtainedKey = key;
-      try {
-        successCallback(key, handleError);
-      } catch (error, stackTrace) {
-        handleError(error, stackTrace);
-      }
-    }).catchError(handleError);
+    key
+        .then<void>((T key) {
+          obtainedKey = key;
+          try {
+            successCallback(key, handleError);
+          } catch (error, stackTrace) {
+            handleError(error, stackTrace);
+          }
+        })
+        .catchError(handleError);
   }
 
   /// obtain new key base on old key
@@ -267,9 +281,9 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 }
 
 /// Signature for the callback taken by [_createErrorHandlerAndKey].
-typedef _KeyAndErrorHandlerCallback<T> = void Function(
-    T key, ImageErrorListener handleError);
+typedef _KeyAndErrorHandlerCallback<T> =
+    void Function(T key, ImageErrorListener handleError);
 
 /// Signature used for error handling by [_createErrorHandlerAndKey].
-typedef _AsyncKeyErrorHandler<T> = Future<void> Function(
-    T key, Object exception, StackTrace? stack);
+typedef _AsyncKeyErrorHandler<T> =
+    Future<void> Function(T key, Object exception, StackTrace? stack);

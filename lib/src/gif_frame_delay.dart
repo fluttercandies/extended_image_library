@@ -1,12 +1,18 @@
 import 'dart:typed_data';
 
-/// Minimum GIF frame delay, in hundredths of a second (10 = 100ms).
+/// Frame delays at or below this threshold, in hundredths of a second
+/// (1 = 10ms), are considered unrealistically fast.
 ///
-/// This preserves the policy of the original fix for
-/// https://github.com/flutter/flutter/issues/29130: frames that declare a
-/// delay below 100ms are raised to 100ms, matching how browsers clamp
-/// unrealistically fast GIF frame delays.
-const int minGifFrameDelayHundredths = 10;
+/// This follows Chromium's frame-duration policy, which substitutes
+/// 100ms only for durations of 10ms or less and preserves authored
+/// 20-90ms frames:
+/// https://chromium.googlesource.com/chromium/src/+/HEAD/third_party/blink/renderer/platform/graphics/deferred_image_decoder.cc#302
+const int gifFrameDelayThresholdHundredths = 1;
+
+/// Replacement delay, in hundredths of a second (10 = 100ms), applied to
+/// frames whose authored delay is at or below
+/// [gifFrameDelayThresholdHundredths].
+const int gifFrameDelayReplacementHundredths = 10;
 
 const int _extensionIntroducer = 0x21;
 const int _graphicControlLabel = 0xF9;
@@ -27,7 +33,8 @@ bool hasGifSignature(Uint8List data) {
       data[5] == 0x61; // a
 }
 
-/// Raises GIF frame delays below [minDelayHundredths] to that minimum.
+/// Replaces GIF frame delays at or below [thresholdHundredths] with
+/// [replacementHundredths], preserving all longer authored delays.
 ///
 /// The GIF block structure is walked properly (header, logical screen
 /// descriptor, global/local color tables, extensions and image data
@@ -35,11 +42,19 @@ bool hasGifSignature(Uint8List data) {
 /// blocks is ever modified. Marker-like bytes inside image data or other
 /// extensions are left alone.
 ///
+/// Frames without a Graphic Control Extension have an authored delay of
+/// zero, so a Graphic Control Extension carrying [replacementHundredths]
+/// is inserted before such frames. A missing trailer is tolerated when
+/// the stream ends exactly at a block boundary, matching decoders that
+/// still play such files.
+///
 /// [data] is never mutated. If [data] is not a well-formed GIF, is
-/// truncated, or needs no change, [data] itself is returned unchanged.
+/// truncated inside a block, or needs no change, [data] itself is
+/// returned unchanged.
 Uint8List fixGifFrameDelays(
   Uint8List data, {
-  int minDelayHundredths = minGifFrameDelayHundredths,
+  int thresholdHundredths = gifFrameDelayThresholdHundredths,
+  int replacementHundredths = gifFrameDelayReplacementHundredths,
 }) {
   // Header (6 bytes) + logical screen descriptor (7 bytes).
   if (!hasGifSignature(data) || data.length < 13) {
@@ -60,20 +75,60 @@ Uint8List fixGifFrameDelays(
   // applied to a copy once the whole stream has been validated, so a
   // truncated or malformed GIF is returned exactly as given.
   final List<int> delayOffsets = <int>[];
+  // Offsets of image descriptors whose frame has no preceding Graphic
+  // Control Extension, and therefore an authored delay of zero.
+  final List<int> insertOffsets = <int>[];
   bool sawImage = false;
+  bool hasGraphicControl = false;
+
+  Uint8List applyChanges() {
+    if (!sawImage || (delayOffsets.isEmpty && insertOffsets.isEmpty)) {
+      return data;
+    }
+    if (insertOffsets.isEmpty) {
+      final Uint8List result = Uint8List.fromList(data);
+      for (final int delayOffset in delayOffsets) {
+        result[delayOffset] = replacementHundredths & 0xFF;
+        result[delayOffset + 1] = (replacementHundredths >> 8) & 0xFF;
+      }
+      return result;
+    }
+    final BytesBuilder builder = BytesBuilder(copy: false);
+    int cursor = 0;
+    for (final int insertOffset in insertOffsets) {
+      builder.add(Uint8List.sublistView(data, cursor, insertOffset));
+      builder.add(<int>[
+        _extensionIntroducer,
+        _graphicControlLabel,
+        4,
+        0,
+        replacementHundredths & 0xFF,
+        (replacementHundredths >> 8) & 0xFF,
+        0,
+        0,
+      ]);
+      cursor = insertOffset;
+    }
+    builder.add(Uint8List.sublistView(data, cursor));
+    final Uint8List result = builder.toBytes();
+    // Delay offsets shift by one inserted block per insertion before them.
+    for (final int delayOffset in delayOffsets) {
+      int shift = 0;
+      for (final int insertOffset in insertOffsets) {
+        if (insertOffset <= delayOffset) {
+          shift += 8;
+        }
+      }
+      result[delayOffset + shift] = replacementHundredths & 0xFF;
+      result[delayOffset + shift + 1] = (replacementHundredths >> 8) & 0xFF;
+    }
+    return result;
+  }
 
   while (offset < data.length) {
     final int blockType = data[offset];
     if (blockType == _trailer) {
-      if (!sawImage || delayOffsets.isEmpty) {
-        return data;
-      }
-      final Uint8List result = Uint8List.fromList(data);
-      for (final int delayOffset in delayOffsets) {
-        result[delayOffset] = minDelayHundredths & 0xFF;
-        result[delayOffset + 1] = (minDelayHundredths >> 8) & 0xFF;
-      }
-      return result;
+      return applyChanges();
     } else if (blockType == _extensionIntroducer) {
       if (offset + 2 > data.length) {
         return data;
@@ -87,9 +142,10 @@ Uint8List fixGifFrameDelays(
           return data;
         }
         final int delay = data[offset + 4] | (data[offset + 5] << 8);
-        if (delay < minDelayHundredths) {
+        if (delay <= thresholdHundredths) {
           delayOffsets.add(offset + 4);
         }
+        hasGraphicControl = true;
         offset += 8;
       } else {
         final int? next = _skipSubBlocks(data, offset + 2);
@@ -117,6 +173,10 @@ Uint8List fixGifFrameDelays(
       if (afterData == null) {
         return data;
       }
+      if (!hasGraphicControl) {
+        insertOffsets.add(offset);
+      }
+      hasGraphicControl = false;
       sawImage = true;
       offset = afterData;
     } else {
@@ -124,8 +184,10 @@ Uint8List fixGifFrameDelays(
     }
   }
 
-  // Ran out of bytes before the trailer: truncated input.
-  return data;
+  // Ran out of bytes before the trailer. The loop only reaches here at
+  // a block boundary, so this is a missing-trailer file rather than a
+  // truncation inside a block; decoders still play it, so apply.
+  return applyChanges();
 }
 
 /// Skips a chain of data sub-blocks starting at [offset].
