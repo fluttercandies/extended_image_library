@@ -1,4 +1,3 @@
-// ignore: unnecessary_import
 import 'dart:typed_data';
 
 /// Minimum GIF frame delay, in hundredths of a second (10 = 100ms).
