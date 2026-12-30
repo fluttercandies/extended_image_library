@@ -241,12 +241,13 @@ class ExtendedNetworkImageProvider
     // provided headers, this function should assume the headers are required to
     // resolve to the correct resource and should not attempt to load the image
     // in an <img> tag without the headers.
-    if (containsNetworkImageHeaders || fixGifFrameDelay) {
-      // Fixing GIF frame delays needs the raw bytes.
+    if (containsNetworkImageHeaders) {
       return loadViaDecode();
     }
 
-    if (!isSkiaWeb) {
+    // Fixing GIF frame delays needs the raw bytes, which
+    // `ui_web.createImageCodecFromUrl` does not expose.
+    if (!isSkiaWeb && !fixGifFrameDelay) {
       // This branch is only hit by the HTML renderer, which is deprecated. The
       // HTML renderer supports loading images with CORS restrictions, so we
       // don't need to catch errors and try loading the image in an <img> tag
@@ -277,6 +278,8 @@ class ExtendedNetworkImageProvider
       );
     }
 
+    // An <img> element is animated by the browser, which applies its own
+    // minimum frame delay, so [fixGifFrameDelay] needs no handling there.
     switch (webHtmlElementStrategy) {
       case image_provider.WebHtmlElementStrategy.never:
         return loadViaDecode();
