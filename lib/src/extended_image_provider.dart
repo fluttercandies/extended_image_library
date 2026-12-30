@@ -3,8 +3,8 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui show Codec, ImmutableBuffer;
 
-import 'package:collection/collection.dart';
 import 'package:extended_image_library/src/extended_resize_image_provider.dart';
+import 'package:extended_image_library/src/gif_frame_delay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' hide imageCache;
 
@@ -23,6 +23,16 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
   ///
   bool get cacheRawData;
 
+  /// Whether to raise unrealistically fast GIF frame delays (below
+  /// [minGifFrameDelayHundredths], i.e. 100ms) to that minimum before
+  /// decoding, matching how browsers clamp such delays.
+  ///
+  /// Only validated GIF input is touched, and only the delay field of
+  /// Graphic Control Extension blocks; every other format is passed
+  /// through unchanged. Override to `false` to opt out and keep the
+  /// frame delays exactly as authored.
+  bool get fixGifFrameDelay => true;
+
   /// The name of [ImageCache], you can define custom [ImageCache] to store this image.
   String? get imageCacheName;
 
@@ -37,8 +47,10 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 
   /// The raw data of image
   Uint8List get rawImageData {
-    assert(cacheRawData,
-        'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.');
+    assert(
+      cacheRawData,
+      'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.',
+    );
 
     ImageProvider<Object> provider = this;
     if (this is ExtendedResizeImage) {
@@ -63,37 +75,14 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
     if (cacheRawData) {
       rawImageDataMap[this] = data;
     }
-    final ui.ImmutableBuffer buffer =
-        await ui.ImmutableBuffer.fromUint8List(await _tryFixAimSpeed(data));
+    Uint8List imageData = data;
+    if (fixGifFrameDelay && hasGifSignature(data)) {
+      imageData = await compute(fixGifFrameDelays, data);
+    }
+    final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
+      imageData,
+    );
     return await decode(buffer);
-  }
-
-  Future<Uint8List> _tryFixAimSpeed(Uint8List image) async {
-    return await compute((Uint8List image) {
-      bool handled = false;
-      // gif
-      if (!handled) {
-        try {
-          for (int i = 0; i < image.length - 2; i++) {
-            final Uint8List slice = image.sublist(i, i + 3);
-            if (const ListEquality<int>()
-                .equals(slice, <int>[0x21, 0xF9, 0x04])) {
-              final int delay1 = image[i + 4];
-              final int delay2 = image[i + 5];
-              final int delay = delay1 | (delay2 << 8);
-              // min 100ms
-              if (delay < 10) {
-                image[i + 4] = 0x0A;
-              }
-            }
-          }
-          handled = true;
-        } catch (e) {
-          //
-        }
-      }
-      return image;
-    }, image);
   }
 
   /// Called by [resolve] with the key returned by [obtainKey].
@@ -190,21 +179,27 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
         } else {
           InformationCollector? collector;
           assert(() {
-            collector = () => <DiagnosticsNode>[
+            collector =
+                () => <DiagnosticsNode>[
                   DiagnosticsProperty<ImageProvider>('Image provider', this),
                   DiagnosticsProperty<ImageConfiguration>(
-                      'Image configuration', configuration),
+                    'Image configuration',
+                    configuration,
+                  ),
                   DiagnosticsProperty<T>('Image key', key, defaultValue: null),
                 ];
             return true;
           }());
-          FlutterError.reportError(FlutterErrorDetails(
-            context: ErrorDescription(
-                'while checking the cache location of an image'),
-            informationCollector: collector,
-            exception: exception,
-            stack: stack,
-          ));
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              context: ErrorDescription(
+                'while checking the cache location of an image',
+              ),
+              informationCollector: collector,
+              exception: exception,
+              stack: stack,
+            ),
+          );
           completer.complete(null);
         }
       },
@@ -239,14 +234,16 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
       handleError(error, stackTrace);
       return;
     }
-    key.then<void>((T key) {
-      obtainedKey = key;
-      try {
-        successCallback(key, handleError);
-      } catch (error, stackTrace) {
-        handleError(error, stackTrace);
-      }
-    }).catchError(handleError);
+    key
+        .then<void>((T key) {
+          obtainedKey = key;
+          try {
+            successCallback(key, handleError);
+          } catch (error, stackTrace) {
+            handleError(error, stackTrace);
+          }
+        })
+        .catchError(handleError);
   }
 
   /// obtain new key base on old key
@@ -282,9 +279,9 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 }
 
 /// Signature for the callback taken by [_createErrorHandlerAndKey].
-typedef _KeyAndErrorHandlerCallback<T> = void Function(
-    T key, ImageErrorListener handleError);
+typedef _KeyAndErrorHandlerCallback<T> =
+    void Function(T key, ImageErrorListener handleError);
 
 /// Signature used for error handling by [_createErrorHandlerAndKey].
-typedef _AsyncKeyErrorHandler<T> = Future<void> Function(
-    T key, Object exception, StackTrace? stack);
+typedef _AsyncKeyErrorHandler<T> =
+    Future<void> Function(T key, Object exception, StackTrace? stack);
