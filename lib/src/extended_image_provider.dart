@@ -2,7 +2,6 @@ import 'dart:async';
 // ignore: unnecessary_import
 import 'dart:typed_data';
 import 'dart:ui' as ui show Codec, ImmutableBuffer;
-
 import 'package:extended_image_library/src/extended_resize_image_provider.dart';
 import 'package:extended_image_library/src/gif_frame_delay.dart';
 import 'package:flutter/foundation.dart';
@@ -47,10 +46,8 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 
   /// The raw data of image
   Uint8List get rawImageData {
-    assert(
-      cacheRawData,
-      'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.',
-    );
+    assert(cacheRawData,
+        'you should set [ExtendedImageProvider.cacheRawData] to true, if you want to get rawImageData from provider.');
 
     ImageProvider<Object> provider = this;
     if (this is ExtendedResizeImage) {
@@ -72,16 +69,15 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
     Uint8List data,
     ImageDecoderCallback decode,
   ) async {
-    if (cacheRawData) {
-      rawImageDataMap[this] = data;
-    }
-    Uint8List imageData = data;
+    final Uint8List rawData = data;
     if (fixGifFrameDelay && hasGifSignature(data)) {
-      imageData = await compute(fixGifFrameDelays, data);
+      data = await compute(fixGifFrameDelays, data);
     }
-    final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
-      imageData,
-    );
+    if (cacheRawData) {
+      rawImageDataMap[this] = rawData;
+    }
+    final ui.ImmutableBuffer buffer =
+        await ui.ImmutableBuffer.fromUint8List(data);
     return await decode(buffer);
   }
 
@@ -179,27 +175,21 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
         } else {
           InformationCollector? collector;
           assert(() {
-            collector =
-                () => <DiagnosticsNode>[
+            collector = () => <DiagnosticsNode>[
                   DiagnosticsProperty<ImageProvider>('Image provider', this),
                   DiagnosticsProperty<ImageConfiguration>(
-                    'Image configuration',
-                    configuration,
-                  ),
+                      'Image configuration', configuration),
                   DiagnosticsProperty<T>('Image key', key, defaultValue: null),
                 ];
             return true;
           }());
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              context: ErrorDescription(
-                'while checking the cache location of an image',
-              ),
-              informationCollector: collector,
-              exception: exception,
-              stack: stack,
-            ),
-          );
+          FlutterError.reportError(FlutterErrorDetails(
+            context: ErrorDescription(
+                'while checking the cache location of an image'),
+            informationCollector: collector,
+            exception: exception,
+            stack: stack,
+          ));
           completer.complete(null);
         }
       },
@@ -234,16 +224,14 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
       handleError(error, stackTrace);
       return;
     }
-    key
-        .then<void>((T key) {
-          obtainedKey = key;
-          try {
-            successCallback(key, handleError);
-          } catch (error, stackTrace) {
-            handleError(error, stackTrace);
-          }
-        })
-        .catchError(handleError);
+    key.then<void>((T key) {
+      obtainedKey = key;
+      try {
+        successCallback(key, handleError);
+      } catch (error, stackTrace) {
+        handleError(error, stackTrace);
+      }
+    }).catchError(handleError);
   }
 
   /// obtain new key base on old key
@@ -279,9 +267,9 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
 }
 
 /// Signature for the callback taken by [_createErrorHandlerAndKey].
-typedef _KeyAndErrorHandlerCallback<T> =
-    void Function(T key, ImageErrorListener handleError);
+typedef _KeyAndErrorHandlerCallback<T> = void Function(
+    T key, ImageErrorListener handleError);
 
 /// Signature used for error handling by [_createErrorHandlerAndKey].
-typedef _AsyncKeyErrorHandler<T> =
-    Future<void> Function(T key, Object exception, StackTrace? stack);
+typedef _AsyncKeyErrorHandler<T> = Future<void> Function(
+    T key, Object exception, StackTrace? stack);
