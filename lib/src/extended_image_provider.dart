@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui show Codec, ImmutableBuffer;
 import 'package:extended_image_library/src/extended_resize_image_provider.dart';
+import 'package:extended_image_library/src/gif_frame_delay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' hide imageCache;
 
@@ -20,6 +21,17 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
   /// data here.
   ///
   bool get cacheRawData;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding, following Chromium's
+  /// frame-duration policy. Authored delays of 20ms or more are kept.
+  ///
+  /// This is opt-in: it defaults to `false` so existing playback is
+  /// unchanged. The providers in this package expose it as a
+  /// constructor parameter of the same name. Only validated GIF input
+  /// is touched, and only the delay field of Graphic Control Extension
+  /// blocks; every other format is passed through unchanged.
+  bool get fixGifFrameDelay => false;
 
   /// The name of [ImageCache], you can define custom [ImageCache] to store this image.
   String? get imageCacheName;
@@ -60,8 +72,14 @@ mixin ExtendedImageProvider<T extends Object> on ImageProvider<T> {
     Uint8List data,
     ImageDecoderCallback decode,
   ) async {
+    final Uint8List rawData = data;
+    if (fixGifFrameDelay && hasGifSignature(data)) {
+      // Linear block walk; cheap enough to run synchronously instead of
+      // copying the whole buffer into another isolate.
+      data = fixGifFrameDelays(data);
+    }
     if (cacheRawData) {
-      rawImageDataMap[this] = data;
+      rawImageDataMap[this] = rawData;
     }
     final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
       data,

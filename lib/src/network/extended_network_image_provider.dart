@@ -27,6 +27,7 @@ abstract class ExtendedNetworkImageProvider
     bool printError,
     bool cacheRawData,
     String? imageCacheName,
+    bool fixGifFrameDelay,
     Duration? cacheMaxAge,
     WebHtmlElementStrategy webHtmlElementStrategy,
   }) = network_image.ExtendedNetworkImageProvider;

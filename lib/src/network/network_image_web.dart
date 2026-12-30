@@ -87,6 +87,7 @@ class ExtendedNetworkImageProvider
     this.cacheKey,
     this.printError = true,
     this.cacheRawData = false,
+    this.fixGifFrameDelay = false,
     this.imageCacheName,
     this.cacheMaxAge,
     this.webHtmlElementStrategy = WebHtmlElementStrategy.never,
@@ -137,6 +138,11 @@ class ExtendedNetworkImageProvider
 
   @override
   final WebHtmlElementStrategy webHtmlElementStrategy;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
 
   @override
   Future<ExtendedNetworkImageProvider> obtainKey(
@@ -239,7 +245,9 @@ class ExtendedNetworkImageProvider
       return loadViaDecode();
     }
 
-    if (!isSkiaWeb) {
+    // Fixing GIF frame delays needs the raw bytes, which
+    // `ui_web.createImageCodecFromUrl` does not expose.
+    if (!isSkiaWeb && !fixGifFrameDelay) {
       // This branch is only hit by the HTML renderer, which is deprecated. The
       // HTML renderer supports loading images with CORS restrictions, so we
       // don't need to catch errors and try loading the image in an <img> tag
@@ -270,6 +278,8 @@ class ExtendedNetworkImageProvider
       );
     }
 
+    // An <img> element is animated by the browser, which applies its own
+    // minimum frame delay, so [fixGifFrameDelay] needs no handling there.
     switch (webHtmlElementStrategy) {
       case image_provider.WebHtmlElementStrategy.never:
         return loadViaDecode();
@@ -352,7 +362,13 @@ class ExtendedNetworkImageProvider
       );
     }
 
-    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    return this.instantiateImageCodec(
+      bytes,
+      (
+        ui.ImmutableBuffer buffer, {
+        ui.TargetImageSizeCallback? getTargetSize,
+      }) => decode(buffer),
+    );
   }
 
   @override
@@ -364,7 +380,8 @@ class ExtendedNetworkImageProvider
         url == other.url &&
         scale == other.scale &&
         //cacheRawData == other.cacheRawData &&
-        imageCacheName == other.imageCacheName;
+        imageCacheName == other.imageCacheName &&
+        fixGifFrameDelay == other.fixGifFrameDelay;
   }
 
   @override
@@ -373,6 +390,7 @@ class ExtendedNetworkImageProvider
     scale,
     //cacheRawData,
     imageCacheName,
+    fixGifFrameDelay,
   );
 
   @override

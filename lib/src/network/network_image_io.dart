@@ -29,6 +29,7 @@ class ExtendedNetworkImageProvider
     this.cacheKey,
     this.printError = true,
     this.cacheRawData = false,
+    this.fixGifFrameDelay = false,
     this.cancelToken,
     this.imageCacheName,
     this.cacheMaxAge,
@@ -90,6 +91,11 @@ class ExtendedNetworkImageProvider
   /// After this time the cache is expired and the image is reloaded.
   @override
   final Duration? cacheMaxAge;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
 
   @override
   final WebHtmlElementStrategy webHtmlElementStrategy;
@@ -326,7 +332,8 @@ class ExtendedNetworkImageProvider
         //headers == other.headers &&
         retries == other.retries &&
         imageCacheName == other.imageCacheName &&
-        cacheMaxAge == other.cacheMaxAge;
+        cacheMaxAge == other.cacheMaxAge &&
+        fixGifFrameDelay == other.fixGifFrameDelay;
   }
 
   @override
@@ -343,6 +350,7 @@ class ExtendedNetworkImageProvider
     retries,
     imageCacheName,
     cacheMaxAge,
+    fixGifFrameDelay,
   );
 
   @override

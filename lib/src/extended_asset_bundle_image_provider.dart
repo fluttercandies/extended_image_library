@@ -15,6 +15,7 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
     double scale = 1.0,
     this.cacheRawData = false,
     this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(assetName, bundle: bundle, package: package, scale: scale);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -27,6 +28,11 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
   /// The name of [ImageCache], you can define custom [ImageCache] to store this provider.
   @override
   final String? imageCacheName;
+
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
   @override
   Future<ExtendedAssetBundleImageKey> obtainKey(
     ImageConfiguration configuration,
@@ -38,6 +44,7 @@ class ExtendedExactAssetImageProvider extends ExactAssetImage
         scale: scale,
         cacheRawData: cacheRawData,
         imageCacheName: imageCacheName,
+        fixGifFrameDelay: fixGifFrameDelay,
       ),
     );
   }
@@ -88,6 +95,7 @@ class ExtendedAssetImageProvider extends AssetImage
     String? package,
     this.cacheRawData = false,
     this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(assetName, bundle: bundle, package: package);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -101,6 +109,11 @@ class ExtendedAssetImageProvider extends AssetImage
   @override
   final String? imageCacheName;
 
+  /// Whether to replace unrealistically fast GIF frame delays (10ms or
+  /// less) with 100ms before decoding. Opt-in; defaults to `false`.
+  @override
+  final bool fixGifFrameDelay;
+
   @override
   Future<ExtendedAssetBundleImageKey> obtainKey(
     ImageConfiguration configuration,
@@ -112,6 +125,7 @@ class ExtendedAssetImageProvider extends AssetImage
         name: value.name,
         cacheRawData: cacheRawData,
         imageCacheName: imageCacheName,
+        fixGifFrameDelay: fixGifFrameDelay,
       ),
       () => super.obtainKey(configuration),
     );
@@ -163,6 +177,7 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
     required double scale,
     required this.cacheRawData,
     required this.imageCacheName,
+    this.fixGifFrameDelay = false,
   }) : super(bundle: bundle, name: name, scale: scale);
 
   /// Whether cache raw data if you need to get raw data directly.
@@ -175,6 +190,9 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
 
   final String? imageCacheName;
 
+  /// Whether GIF frame delays are fixed when decoding this asset.
+  final bool fixGifFrameDelay;
+
   @override
   bool operator ==(Object other) {
     if (other.runtimeType != runtimeType) {
@@ -185,10 +203,17 @@ class ExtendedAssetBundleImageKey extends AssetBundleImageKey {
         name == other.name &&
         scale == other.scale &&
         cacheRawData == other.cacheRawData &&
-        imageCacheName == other.imageCacheName;
+        imageCacheName == other.imageCacheName &&
+        fixGifFrameDelay == other.fixGifFrameDelay;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(bundle, name, scale, cacheRawData, imageCacheName);
+  int get hashCode => Object.hash(
+    bundle,
+    name,
+    scale,
+    cacheRawData,
+    imageCacheName,
+    fixGifFrameDelay,
+  );
 }
